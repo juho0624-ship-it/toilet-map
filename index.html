@@ -20,7 +20,7 @@ header small{display:block;font-size:12px;font-weight:400;opacity:.85}
 .fab{position:absolute;z-index:500;right:12px;top:12px;display:flex;flex-direction:column;gap:10px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border-radius:12px;font:700 15px "Noto Sans KR",sans-serif;border:0;cursor:pointer;text-decoration:none;white-space:nowrap}
 .btn:disabled{opacity:.5;cursor:default}
-.btn.p{background:var(--pin);color:#fff}.btn.b{background:var(--blue);color:#fff}.btn.w{background:#fff;color:var(--ink);box-shadow:0 2px 8px rgba(0,0,0,.25)}.btn.s{background:#fff;color:var(--ink);border:1.5px solid var(--line)}
+.btn.p{background:var(--pin);color:#fff}.btn.b{background:var(--blue);color:#fff}.btn.w{background:#fff;color:var(--ink);box-shadow:0 2px 8px rgba(0,0,0,.25)}.btn.s{background:#fff;color:var(--ink);border:1.5px solid var(--line)}.btn.d{background:#fff;color:var(--no);border:1.5px solid var(--no)}
 .sheet{background:#fff;border-top:1px solid var(--line);max-height:42dvh;overflow-y:auto;padding:12px 14px;padding-bottom:max(12px,env(safe-area-inset-bottom))}
 .sheet h2{font-size:16px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .chip{border:1.5px solid var(--line);background:#fff;border-radius:99px;padding:6px 12px;font:700 13px "Noto Sans KR",sans-serif;cursor:pointer;min-height:36px;color:var(--ink)}
@@ -35,8 +35,9 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .banner{position:absolute;z-index:500;left:12px;right:80px;top:12px;background:var(--ink);color:#fff;padding:10px 14px;border-radius:12px;font-size:14px;display:none}
 .banner.on{display:block}
 .note{font-size:12px;color:var(--mute);margin:8px 0 0}
-.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:2000;display:none;max-width:90vw}
-.toast.on{display:block}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:2000;display:none;max-width:90vw;align-items:center;gap:12px}
+.toast.on{display:flex}
+.toast button{flex:none;min-height:36px;padding:0 14px;border-radius:10px;border:1.5px solid #ffd27a;background:transparent;color:#ffd27a;font:700 14px "Noto Sans KR",sans-serif;cursor:pointer}
 dialog{border:0;border-radius:18px;padding:18px;width:min(520px,94vw);max-height:90dvh}
 dialog::backdrop{background:rgba(0,0,0,.45)}
 dialog h3{margin:0 0 10px;font-size:20px}
@@ -127,13 +128,19 @@ tiles.on("tileerror", () => { if(++tileErr === 4){ map.removeLayer(tiles); tiles
 setTimeout(() => map.invalidateSize(), 300);
 addEventListener("resize", () => map.invalidateSize());
 
-function toast(t){ const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toast.h); toast.h = setTimeout(()=>el.classList.remove("on"), 2600); }
+// act: {label, run} 을 주면 토스트 안에 버튼(예: 취소)을 함께 보여줌
+function toast(t, act){
+  const el = $("#toast"); el.textContent = t;
+  if(act){ const b = document.createElement("button"); b.type = "button"; b.textContent = act.label;
+    b.addEventListener("click", () => { el.classList.remove("on"); clearTimeout(toast.h); act.run(); }, {once:true}); el.append(b); }
+  el.classList.add("on"); clearTimeout(toast.h); toast.h = setTimeout(()=>el.classList.remove("on"), act ? 8000 : 2600);
+}
 
 /* ---- 서버 통신 ---- */
 async function api(body){
   if(DEMO) return demo(body);
   const r = body ? await fetch(SCRIPT_URL, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body:JSON.stringify(body)})
-                 : await fetch(SCRIPT_URL);
+                 : await fetch(SCRIPT_URL+"?device="+encodeURIComponent(device));
   const j = await r.json();
   if(!j.ok) throw new Error(j.error || "저장에 실패했어요");
   return j;
@@ -143,8 +150,11 @@ const demoData = [
   {id:"d2", name:"예시) 반곡동 쪽 공원 화장실", lat:36.4975, lng:127.3140, hours:"06:00-22:00", memo:"예시 위치 (실제 아님)", votes:{closed:{n:3,last:Date.now()-2*3600e3}}}
 ];
 function demo(b){
-  if(b && b.action==="add") demoData.push({id:"d"+Date.now(), name:b.name, lat:b.lat, lng:b.lng, hours:b.hours, memo:b.memo, votes:{}});
-  if(b && b.action==="vote"){ const t = demoData.find(x=>x.id===b.id); const v = t.votes[b.type] ||= {n:0,last:0}; v.n++; v.last = Date.now(); }
+  const t = b && demoData.find(x=>x.id===b.id);
+  if(b && b.action==="add") demoData.push({id:"d"+Date.now(), name:b.name, lat:b.lat, lng:b.lng, hours:b.hours, memo:b.memo, votes:{}, canDelete:true});
+  if(b && b.action==="vote" && t){ const v = t.votes[b.type] ||= {n:0,last:0}; v.n++; v.last = Date.now(); }
+  if(b && b.action==="unvote" && t){ const v = t.votes[b.type]; if(v && v.n) v.n--; }
+  if(b && b.action==="delete" && t) demoData.splice(demoData.indexOf(t), 1);
   return Promise.resolve({ok:true, toilets:JSON.parse(JSON.stringify(demoData))});
 }
 
@@ -187,7 +197,8 @@ function popup(t){
       <button data-vote="gone" data-id="${esc(t.id)}"><b>⛔ ${v.gone.n}</b>폐쇄</button>
     </div>
     <div class="meta" style="margin-top:4px">${v.open.last?"마지막 열림 확인 "+ago(v.open.last):"아직 열림 확인 없음"}</div>
-    <a class="btn b" href="${kakao(t)}" target="_blank" rel="noopener">카카오맵 길찾기</a>`;
+    <a class="btn b" href="${kakao(t)}" target="_blank" rel="noopener">카카오맵 길찾기</a>
+    ${t.canDelete?`<button class="btn d" data-del="${esc(t.id)}">내가 등록한 화장실 삭제</button>`:""}`;
 }
 function drawMarkers(){
   Object.values(markers).forEach(m => m.remove());
@@ -196,7 +207,7 @@ function drawMarkers(){
     const s = state(t).k;
     const icon = L.divIcon({className:"", html:`<div class="wc ${s==="gone"?"gone":s==="closed"?"closed":""}">WC</div>`, iconSize:[32,28], iconAnchor:[16,14]});
     const m = L.marker([t.lat,t.lng], {icon, title:t.name}).addTo(map).bindPopup(() => popup(t));
-    m.on("popupopen", e => { openId = t.id; e.popup.getElement().querySelectorAll("[data-vote]").forEach(b => b.addEventListener("click", () => vote(b))); }); m.on("popupclose", () => { if(openId===t.id) openId = null; });
+    m.on("popupopen", e => { openId = t.id; const el = e.popup.getElement(); el.querySelectorAll("[data-vote]").forEach(b => b.addEventListener("click", () => vote(b))); el.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => removeToilet(b))); }); m.on("popupclose", () => { if(openId===t.id) openId = null; });
     markers[t.id] = m;
   });
 }
@@ -225,12 +236,34 @@ async function load(){
 
 /* ---- 상태 버튼 (누적) ---- */
 async function vote(b){
+  const id = b.dataset.id, type = b.dataset.vote;
   b.closest(".pv").querySelectorAll("button").forEach(x => x.disabled = true);
   try{
-    const j = await api({action:"vote", id:b.dataset.id, type:b.dataset.vote, device, who:$("#who").value.trim()});
+    const j = await api({action:"vote", id, type, device, who:$("#who").value.trim()});
     toilets = j.toilets; render();
-    toast(j.dup ? "1시간 안에 이미 누르셨어요" : "반영됐어요. 고마워요!");
+    // 잘못 눌렀으면 바로 취소 (서버에서 같은 기기·1시간 안인지 다시 확인)
+    toast(j.dup ? "1시간 안에 이미 누르셨어요" : "반영됐어요. 고마워요!", {label:"취소", run:() => unvote(id, type)});
   }catch(err){ toast(err.message || "전송 실패"); b.closest(".pv")?.querySelectorAll("button").forEach(x => x.disabled = false); }
+}
+async function unvote(id, type){
+  try{
+    const j = await api({action:"unvote", id, type, device});
+    toilets = j.toilets; render();
+    toast("방금 누른 기록을 취소했어요");
+  }catch(err){ toast(err.message || "취소하지 못했어요"); }
+}
+
+/* ---- 내가 등록한 화장실 삭제 (등록한 기기 · 24시간 안, 서버에서 확인) ---- */
+async function removeToilet(b){
+  const t = toilets.find(x => x.id === b.dataset.del); if(!t) return;
+  if(!confirm(`"${t.name}" 을(를) 삭제할까요?\n이 화장실의 열림/닫힘/폐쇄 기록도 함께 지워져요.`)) return;
+  b.disabled = true;
+  try{
+    const j = await api({action:"delete", id:t.id, device});
+    openId = null; map.closePopup();
+    toilets = j.toilets; render();
+    toast("삭제했어요");
+  }catch(err){ toast(err.message || "삭제하지 못했어요"); b.disabled = false; }
 }
 $("#list").addEventListener("click", e => {
   const li = e.target.closest("[data-id]"); if(!li) return;
@@ -283,7 +316,7 @@ $("#f").addEventListener("submit", async e => {
   if(!v("name")){ $("#msg").textContent = "이름이나 위치 설명을 적어주세요."; $("#name").focus(); return; }
   $("#save").disabled = true; $("#save").textContent = "등록 중…";
   try{
-    const j = await api({action:"add", name:v("name"), lat:+picked.lat.toFixed(6), lng:+picked.lng.toFixed(6), hours:v("hours"), memo:v("memo"), who:v("who")});
+    const j = await api({action:"add", device, name:v("name"), lat:+picked.lat.toFixed(6), lng:+picked.lng.toFixed(6), hours:v("hours"), memo:v("memo"), who:v("who")});
     toilets = j.toilets; render();
     $("#dlg").close(); if(pickMarker){ pickMarker.remove(); pickMarker = null; }
     ["name","hours","memo"].forEach(id => $("#"+id).value = ""); picked = null; $("#coord").textContent = "위치: 선택 안 됨";
