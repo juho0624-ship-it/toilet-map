@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>삼성천 화장실 지도</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&display=swap">
+<style>
+:root{--blue:#0b5aa8;--pin:#ff5a2c;--ok:#0b7a43;--no:#b3261e;--ink:#10202e;--mute:#5a6b7a;--line:#d5e0ea;--card:#f3f7fb}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;font:16px/1.5 "Noto Sans KR",system-ui,sans-serif;color:var(--ink)}
+body{display:flex;flex-direction:column;height:100dvh}
+header{background:var(--blue);color:#fff;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top))}
+header h1{font-size:19px;font-weight:900;margin:0;line-height:1.2}
+header small{display:block;font-size:12px;font-weight:400;opacity:.85}
+.mapwrap{position:relative;flex:1;display:flex;min-height:0}
+#map{flex:1;min-height:300px;height:100%;width:100%;background:#e8eef4}
+.fail{padding:24px;font-size:15px;line-height:1.6}
+.fab{position:absolute;z-index:500;right:12px;top:12px;display:flex;flex-direction:column;gap:10px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border-radius:12px;font:700 15px "Noto Sans KR",sans-serif;border:0;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.p{background:var(--pin);color:#fff}.btn.b{background:var(--blue);color:#fff}.btn.w{background:#fff;color:var(--ink);box-shadow:0 2px 8px rgba(0,0,0,.25)}.btn.s{background:#fff;color:var(--ink);border:1.5px solid var(--line)}
+.sheet{background:#fff;border-top:1px solid var(--line);max-height:42dvh;overflow-y:auto;padding:12px 14px;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+.sheet h2{font-size:16px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.chip{border:1.5px solid var(--line);background:#fff;border-radius:99px;padding:6px 12px;font:700 13px "Noto Sans KR",sans-serif;cursor:pointer;min-height:36px;color:var(--ink)}
+.chip[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.it{background:var(--card);border-radius:12px;padding:10px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;cursor:pointer}
+.it.near{outline:2.5px solid var(--pin)}.it.gone{opacity:.55}
+.it b{font-size:15px}.meta{font-size:13px;color:var(--mute)}
+.dist{font-weight:900;font-size:16px;color:var(--blue);white-space:nowrap;grid-row:span 3}
+.ok{color:var(--ok);font-weight:700}.no{color:var(--no);font-weight:700}
+.tally{font-size:13px}.tally span{white-space:nowrap;margin-right:8px}
+.banner{position:absolute;z-index:500;left:12px;right:80px;top:12px;background:var(--ink);color:#fff;padding:10px 14px;border-radius:12px;font-size:14px;display:none}
+.banner.on{display:block}
+.note{font-size:12px;color:var(--mute);margin:8px 0 0}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:2000;display:none;max-width:90vw}
+.toast.on{display:block}
+dialog{border:0;border-radius:18px;padding:18px;width:min(520px,94vw);max-height:90dvh}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog h3{margin:0 0 10px;font-size:20px}
+form{display:grid;gap:12px}
+label{display:grid;gap:4px;font-weight:700;font-size:14px}
+input,textarea{font:16px "Noto Sans KR",sans-serif;padding:10px;border-radius:10px;border:1.5px solid var(--line);min-height:44px;width:100%}
+textarea{min-height:64px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.msg{font-size:14px;color:var(--no);min-height:1.3em}
+.wc{background:var(--pin);color:#fff;border:2px solid #fff;border-radius:9px;font:900 12px/26px system-ui;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.wc.closed{background:#7d8b99}.wc.gone{background:#333;text-decoration:line-through}
+.me{width:18px;height:18px;background:#1a73e8;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 6px rgba(26,115,232,.25)}
+.leaflet-popup-content{font:14px/1.5 "Noto Sans KR",sans-serif;margin:12px 14px;min-width:210px}
+.pv{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.pv button{min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:#fff;font:700 13px "Noto Sans KR",sans-serif;cursor:pointer;line-height:1.2;padding:4px}
+.pv button b{display:block;font-size:15px}
+.leaflet-popup-content .btn{min-height:40px;font-size:14px;margin-top:8px;width:100%}
+:focus-visible{outline:3px solid var(--pin);outline-offset:2px}
+</style>
+</head>
+<body>
+<header><h1>삼성천 화장실 지도<small>삼성천러닝크루 · 집현동 · 반곡동 · 소담동</small></h1></header>
+
+<div class="mapwrap">
+  <div id="map" aria-label="화장실 지도"></div>
+  <div class="banner" id="banner">새 화장실 위치를 지도에서 탭하세요 <button class="chip" id="cancelPick" style="margin-left:6px">취소</button></div>
+  <div class="fab">
+    <button class="btn w" id="locate">📍 내 위치</button>
+    <button class="btn p" id="report">+ 등록</button>
+  </div>
+</div>
+
+<section class="sheet">
+  <h2><span id="listTitle">화장실 목록</span>
+    <span class="row"><button class="chip" data-f="all" aria-pressed="true">전체</button><button class="chip" data-f="open" aria-pressed="false">지금 열린 곳</button></span>
+  </h2>
+  <ul id="list"><li class="meta">불러오는 중…</li></ul>
+  <p class="note" id="foot"></p>
+</section>
+
+<dialog id="dlg">
+  <h3>새 화장실 등록</h3>
+  <form id="f">
+    <div class="row">
+      <button class="btn s" type="button" id="useMe">지금 내 위치로</button>
+      <button class="btn s" type="button" id="pickAgain">지도에서 찍기</button>
+    </div>
+    <div class="meta" id="coord">위치: 선택 안 됨</div>
+    <label>이름 / 위치 설명 *<input id="name" maxlength="60" placeholder="예: OO교 아래 왼쪽 화장실"></label>
+    <label>개방 시간<input id="hours" maxlength="30" placeholder="예: 24시간 / 06:00-22:00"></label>
+    <label>메모<textarea id="memo" maxlength="120" placeholder="휴지 있음, 계단 아래 등"></textarea></label>
+    <label>닉네임<input id="who" maxlength="20" placeholder="선택"></label>
+    <div class="msg" id="msg" aria-live="polite"></div>
+    <div class="row"><button class="btn p" type="submit" id="save">등록하기</button><button class="btn s" type="button" id="close">닫기</button></div>
+  </form>
+</dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+/* ===== 설정 =====
+   구글 Apps Script 웹 앱 URL을 따옴표 안에 붙여넣으세요.
+   비워두면 데모 모드(예시 데이터, 저장 안 됨)로 동작합니다. */
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwxlo-5C2nJ0iVa4b8hquOnIynNNkbKJ21mgBFwqhIhUPHUKw1NYA6SNxB8KF3mJ_7EmA/exec";
+const AREA = [[36.470,127.285],[36.522,127.345]]; // 처음 보여줄 범위
+/* ================ */
+
+const DEMO = !SCRIPT_URL;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let toilets = [], filter = "all", me = null, meMarker = null, picking = false, pickMarker = null, picked = null, openId = null;
+const markers = {};
+let device;
+try{ device = localStorage.getItem("wc-dev") || (Math.random().toString(36).slice(2)+Date.now().toString(36)); localStorage.setItem("wc-dev", device); }
+catch(_){ device = Math.random().toString(36).slice(2); }
+
+if(typeof L === "undefined"){
+  $("#map").innerHTML = '<div class="fail"><b>지도를 불러오지 못했어요.</b><br>카톡이나 파일 미리보기 안이라면 크롬·사파리 브라우저에서 열어주세요.</div>';
+  throw new Error("Leaflet not loaded");
+}
+const map = L.map("map", {zoomControl:false}).fitBounds(AREA);
+L.control.zoom({position:"bottomleft"}).addTo(map);
+const OSM = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+let tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:19, attribution:OSM}).addTo(map);
+let tileErr = 0;
+tiles.on("tileerror", () => { if(++tileErr === 4){ map.removeLayer(tiles); tiles = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {maxZoom:19, attribution:"Tiles &copy; Esri"}).addTo(map); } });
+setTimeout(() => map.invalidateSize(), 300);
+addEventListener("resize", () => map.invalidateSize());
+
+function toast(t){ const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toast.h); toast.h = setTimeout(()=>el.classList.remove("on"), 2600); }
+
+/* ---- 서버 통신 ---- */
+async function api(body){
+  if(DEMO) return demo(body);
+  const r = body ? await fetch(SCRIPT_URL, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body:JSON.stringify(body)})
+                 : await fetch(SCRIPT_URL);
+  const j = await r.json();
+  if(!j.ok) throw new Error(j.error || "저장에 실패했어요");
+  return j;
+}
+const demoData = [
+  {id:"d1", name:"예시) 소담동 쪽 하천변 화장실", lat:36.4830, lng:127.3040, hours:"24시간", memo:"예시 위치 (실제 아님)", votes:{open:{n:4,last:Date.now()-5*3600e3},closed:{n:1,last:Date.now()-26*3600e3}}},
+  {id:"d2", name:"예시) 반곡동 쪽 공원 화장실", lat:36.4975, lng:127.3140, hours:"06:00-22:00", memo:"예시 위치 (실제 아님)", votes:{closed:{n:3,last:Date.now()-2*3600e3}}}
+];
+function demo(b){
+  if(b && b.action==="add") demoData.push({id:"d"+Date.now(), name:b.name, lat:b.lat, lng:b.lng, hours:b.hours, memo:b.memo, votes:{}});
+  if(b && b.action==="vote"){ const t = demoData.find(x=>x.id===b.id); const v = t.votes[b.type] ||= {n:0,last:0}; v.n++; v.last = Date.now(); }
+  return Promise.resolve({ok:true, toilets:JSON.parse(JSON.stringify(demoData))});
+}
+
+/* ---- 상태 계산 ---- */
+function kstMin(){ const d = new Date(Date.now()+9*3600e3); return d.getUTCHours()*60+d.getUTCMinutes(); }
+function byHours(h){
+  if(!h) return null;
+  if(/24/.test(h) && !/:/.test(h)) return true;
+  const m = h.match(/(\d{1,2}):(\d{2})\s*[-~]\s*(\d{1,2}):(\d{2})/); if(!m) return null;
+  const t = kstMin(), a = +m[1]*60+ +m[2], b = +m[3]*60+ +m[4];
+  return a<=b ? (t>=a && t<b) : (t>=a || t<b);
+}
+const V = t => ({open:t.votes?.open||{n:0,last:0}, closed:t.votes?.closed||{n:0,last:0}, gone:t.votes?.gone||{n:0,last:0}});
+function state(t){
+  const v = V(t), H = 3600e3, now = Date.now();
+  if(v.gone.n >= 3 && v.gone.last > v.open.last) return {k:"gone", html:'<span class="no">⛔ 폐쇄 제보 '+v.gone.n+'건</span>'};
+  if(v.closed.last > v.open.last && now - v.closed.last < 24*H) return {k:"closed", html:'<span class="no">🔒 최근 닫힘 제보 ('+ago(v.closed.last)+')</span>'};
+  const o = byHours(t.hours);
+  if(o===false) return {k:"closed", html:'<span class="no">● 개방시간 아님</span>'};
+  if(o===true) return {k:"open", html:'<span class="ok">● 지금 열림</span>'};
+  return {k:"unknown", html:'<span class="meta">시간 정보 없음</span>'};
+}
+function ago(ms){ const m = Math.round((Date.now()-ms)/60000); return m<1?"방금":m<60?m+"분 전":m<1440?Math.round(m/60)+"시간 전":Math.round(m/1440)+"일 전"; }
+function tally(t){ const v = V(t);
+  return `<span>👍 열림 ${v.open.n}</span><span>🔒 닫힘 ${v.closed.n}</span><span>⛔ 폐쇄 ${v.gone.n}</span>`; }
+function dist(a,b){ const R=6371e3, r=x=>x*Math.PI/180, dl=r(b.lat-a.lat), dn=r(b.lng-a.lng);
+  const x=Math.sin(dl/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dn/2)**2; return 2*R*Math.asin(Math.sqrt(x)); }
+const fmt = m => m<1000 ? Math.round(m)+"m" : (m/1000).toFixed(1)+"km";
+const kakao = t => "https://map.kakao.com/link/to/"+encodeURIComponent(t.name.replace(/^예시\)\s*/,""))+","+t.lat+","+t.lng;
+
+/* ---- 그리기 ---- */
+function popup(t){
+  const v = V(t);
+  return `<b>${esc(t.name)}</b><br>${state(t).html}
+    <div class="meta">${esc(t.hours||"개방시간 미상")}${t.memo?" · "+esc(t.memo):""}</div>
+    ${me?`<div style="color:var(--blue);font-weight:700">내 위치에서 ${fmt(dist(me,t))}</div>`:""}
+    <div class="pv">
+      <button data-vote="open" data-id="${esc(t.id)}"><b>👍 ${v.open.n}</b>열려있음</button>
+      <button data-vote="closed" data-id="${esc(t.id)}"><b>🔒 ${v.closed.n}</b>닫힘</button>
+      <button data-vote="gone" data-id="${esc(t.id)}"><b>⛔ ${v.gone.n}</b>폐쇄</button>
+    </div>
+    <div class="meta" style="margin-top:4px">${v.open.last?"마지막 열림 확인 "+ago(v.open.last):"아직 열림 확인 없음"}</div>
+    <a class="btn b" href="${kakao(t)}" target="_blank" rel="noopener">카카오맵 길찾기</a>`;
+}
+function drawMarkers(){
+  Object.values(markers).forEach(m => m.remove());
+  for(const k in markers) delete markers[k];
+  toilets.forEach(t => {
+    const s = state(t).k;
+    const icon = L.divIcon({className:"", html:`<div class="wc ${s==="gone"?"gone":s==="closed"?"closed":""}">WC</div>`, iconSize:[32,28], iconAnchor:[16,14]});
+    const m = L.marker([t.lat,t.lng], {icon, title:t.name}).addTo(map).bindPopup(() => popup(t));
+    m.on("popupopen", e => { openId = t.id; e.popup.getElement().querySelectorAll("[data-vote]").forEach(b => b.addEventListener("click", () => vote(b))); }); m.on("popupclose", () => { if(openId===t.id) openId = null; });
+    markers[t.id] = m;
+  });
+}
+function drawList(){
+  let items = toilets.map(t => ({t, s:state(t), d:me?dist(me,t):null}));
+  if(filter==="open") items = items.filter(x => x.s.k==="open");
+  items.sort((a,b) => (a.s.k==="gone") - (b.s.k==="gone") || (me ? a.d-b.d : a.t.name.localeCompare(b.t.name,"ko")));
+  $("#listTitle").textContent = me ? "내 위치에서 가까운 순" : "화장실 목록";
+  const firstOk = items.findIndex(x => x.s.k!=="gone");
+  $("#list").innerHTML = items.length ? items.map((x,k) => `<li class="it ${me&&k===firstOk?"near":""} ${x.s.k==="gone"?"gone":""}" data-id="${esc(x.t.id)}">
+      <b>${esc(x.t.name)}</b>${x.d!=null?`<span class="dist">${fmt(x.d)}</span>`:"<span></span>"}
+      <span class="meta">${x.s.html} · ${esc(x.t.hours||"개방시간 미상")}</span>
+      <span class="tally meta">${tally(x.t)}</span></li>`).join("")
+    : `<li class="meta">${filter==="open"?"지금 열린 화장실이 없어요.":"아직 등록된 화장실이 없어요. + 등록으로 첫 화장실을 올려주세요!"}</li>`;
+  $("#foot").textContent = (DEMO ? "데모 모드: 예시 데이터이며 저장되지 않아요 · " : "") + "누구나 등록하고 상태를 누를 수 있어요 · 개방시간은 등록된 정보 기준";
+}
+function render(){
+  const keep = openId;
+  drawMarkers(); drawList();
+  if(keep && markers[keep]) markers[keep].openPopup();
+}
+async function load(){
+  try{ const j = await api(); toilets = j.toilets; render(); }
+  catch(e){ if(!toilets.length) $("#list").innerHTML = '<li class="meta">목록을 불러오지 못했어요. 잠시 후 다시 열어주세요.</li>'; }
+}
+
+/* ---- 상태 버튼 (누적) ---- */
+async function vote(b){
+  b.closest(".pv").querySelectorAll("button").forEach(x => x.disabled = true);
+  try{
+    const j = await api({action:"vote", id:b.dataset.id, type:b.dataset.vote, device, who:$("#who").value.trim()});
+    toilets = j.toilets; render();
+    toast(j.dup ? "1시간 안에 이미 누르셨어요" : "반영됐어요. 고마워요!");
+  }catch(err){ toast(err.message || "전송 실패"); b.closest(".pv")?.querySelectorAll("button").forEach(x => x.disabled = false); }
+}
+$("#list").addEventListener("click", e => {
+  const li = e.target.closest("[data-id]"); if(!li) return;
+  const m = markers[li.dataset.id]; map.setView(m.getLatLng(), 17); m.openPopup();
+});
+document.querySelectorAll("[data-f]").forEach(b => b.addEventListener("click", () => {
+  filter = b.dataset.f; document.querySelectorAll("[data-f]").forEach(c => c.setAttribute("aria-pressed", c===b)); drawList();
+}));
+
+/* ---- 내 위치 ---- */
+function getPos(){ return new Promise((ok,no) => {
+  if(!navigator.geolocation) return no(new Error("이 브라우저는 위치 기능을 지원하지 않아요."));
+  navigator.geolocation.getCurrentPosition(p => ok({lat:p.coords.latitude, lng:p.coords.longitude}),
+    e => no(new Error(e.code===1 ? "위치 권한을 허용해 주세요 (브라우저 설정)." : "위치를 가져오지 못했어요.")), {enableHighAccuracy:true, timeout:10000});
+});}
+$("#locate").addEventListener("click", async () => {
+  $("#locate").textContent = "찾는 중…";
+  try{
+    me = await getPos();
+    if(meMarker) meMarker.remove();
+    meMarker = L.marker([me.lat,me.lng], {icon:L.divIcon({className:"", html:'<div class="me"></div>', iconSize:[18,18], iconAnchor:[9,9]})}).addTo(map);
+    drawList();
+    const near = toilets.filter(t => state(t).k!=="gone").sort((a,b) => dist(me,a)-dist(me,b))[0];
+    if(near){ map.fitBounds(L.latLngBounds([[me.lat,me.lng],[near.lat,near.lng]]).pad(0.4)); markers[near.id].openPopup(); }
+    else map.setView([me.lat,me.lng], 16);
+  }catch(err){ toast(err.message); }
+  $("#locate").textContent = "📍 내 위치";
+});
+
+/* ---- 새 화장실 등록 ---- */
+function setPicked(p){
+  picked = p; if(pickMarker) pickMarker.remove();
+  pickMarker = L.marker([p.lat,p.lng]).addTo(map);
+  $("#coord").textContent = `위치: ${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`;
+}
+function startPick(){ picking = true; $("#banner").classList.add("on"); if($("#dlg").open) $("#dlg").close(); }
+function stopPick(){ picking = false; $("#banner").classList.remove("on"); }
+$("#report").addEventListener("click", startPick);
+$("#cancelPick").addEventListener("click", stopPick);
+$("#pickAgain").addEventListener("click", startPick);
+map.on("click", e => { if(!picking) return; stopPick(); setPicked({lat:e.latlng.lat, lng:e.latlng.lng}); $("#msg").textContent = ""; $("#dlg").showModal(); });
+$("#useMe").addEventListener("click", async () => {
+  try{ const p = await getPos(); setPicked(p); map.setView([p.lat,p.lng], 17); }catch(err){ $("#msg").textContent = err.message; }
+});
+$("#close").addEventListener("click", () => { $("#dlg").close(); if(pickMarker){ pickMarker.remove(); pickMarker = null; } });
+$("#f").addEventListener("submit", async e => {
+  e.preventDefault();
+  const v = id => $("#"+id).value.trim();
+  if(!picked){ $("#msg").textContent = "위치를 먼저 골라주세요."; return; }
+  if(!v("name")){ $("#msg").textContent = "이름이나 위치 설명을 적어주세요."; $("#name").focus(); return; }
+  $("#save").disabled = true; $("#save").textContent = "등록 중…";
+  try{
+    const j = await api({action:"add", name:v("name"), lat:+picked.lat.toFixed(6), lng:+picked.lng.toFixed(6), hours:v("hours"), memo:v("memo"), who:v("who")});
+    toilets = j.toilets; render();
+    $("#dlg").close(); if(pickMarker){ pickMarker.remove(); pickMarker = null; }
+    ["name","hours","memo"].forEach(id => $("#"+id).value = ""); picked = null; $("#coord").textContent = "위치: 선택 안 됨";
+    toast("등록됐어요! 지도에 바로 표시돼요.");
+  }catch(err){ $("#msg").textContent = err.message || "등록에 실패했어요."; }
+  $("#save").disabled = false; $("#save").textContent = "등록하기";
+  try{ localStorage.setItem("wc-who", v("who")); }catch(_){}
+});
+try{ const w = localStorage.getItem("wc-who"); if(w) $("#who").value = w; }catch(_){}
+
+load();
+setInterval(load, 120000);
+}
+</script>
+</body>
+</html>
