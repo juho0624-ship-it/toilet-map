@@ -122,9 +122,11 @@ if(typeof L === "undefined"){
 const map = L.map("map", {zoomControl:false}).fitBounds(AREA);
 L.control.zoom({position:"bottomleft"}).addTo(map);
 const OSM = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
-let tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:19, attribution:OSM}).addTo(map);
+const esri = () => L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {maxZoom:19, attribution:"Tiles &copy; Esri"}).addTo(map);
+// 파일로 직접 열면(file://) 사이트 주소(Referer)가 안 붙어 OSM이 "Access blocked" 그림을 보내므로 처음부터 Esri 사용
+let tiles = /^https?:$/.test(location.protocol) ? L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:19, attribution:OSM}).addTo(map) : esri();
 let tileErr = 0;
-tiles.on("tileerror", () => { if(++tileErr === 4){ map.removeLayer(tiles); tiles = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {maxZoom:19, attribution:"Tiles &copy; Esri"}).addTo(map); } });
+tiles.on("tileerror", () => { if(++tileErr === 4){ map.removeLayer(tiles); tiles = esri(); } });
 setTimeout(() => map.invalidateSize(), 300);
 addEventListener("resize", () => map.invalidateSize());
 
