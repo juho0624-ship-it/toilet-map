@@ -33,7 +33,9 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .it{background:var(--card);border-radius:12px;padding:10px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;cursor:pointer}
 .it.near{outline:2.5px solid var(--pin)}.it.gone{opacity:.55}
 .it b{font-size:15px}.meta{font-size:13px;color:var(--mute)}
-.dist{font-weight:900;font-size:16px;color:var(--blue);white-space:nowrap;grid-row:span 3}
+.dist{font-weight:900;font-size:16px;color:var(--blue);white-space:nowrap;grid-row:span 4}
+.bdg{display:inline-block;font-size:12px;font-weight:700;line-height:1.5;border-radius:99px;padding:1px 8px;margin:2px 4px 0 0;white-space:nowrap}
+.bdg.ok{background:#e3f4ea;color:var(--ok)}.bdg.no{background:#fde7e5;color:var(--no)}.bdg.w{background:#e6f0fb;color:var(--blue)}
 .ok{color:var(--ok);font-weight:700}.no{color:var(--no);font-weight:700}
 .tally{font-size:13px}.tally span{white-space:nowrap;margin-right:8px}
 .banner{position:absolute;z-index:500;left:12px;right:80px;top:12px;background:var(--ink);color:#fff;padding:10px 14px;border-radius:12px;font-size:14px;display:none}
@@ -51,8 +53,20 @@ input,textarea{font:16px "Noto Sans KR",sans-serif;padding:10px;border-radius:10
 textarea{min-height:64px}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 .msg{font-size:14px;color:var(--no);min-height:1.3em}
-.wc{background:var(--pin);color:#fff;border:2px solid #fff;border-radius:9px;font:900 12px/26px system-ui;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.35)}
-.wc.closed{background:#7d8b99}.wc.gone{background:#333;text-decoration:line-through}
+[hidden]{display:none!important}
+.opt{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.opt legend{float:left;width:100%;padding:0;margin-bottom:4px;font-weight:700;font-size:14px}
+.rc{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--line);border-radius:99px;padding:6px 12px;min-height:40px;font-weight:700;font-size:14px;cursor:pointer}
+.rc input{width:auto;min-height:0;margin:0;accent-color:var(--ink)}
+.rc:has(input:checked){background:var(--ink);color:#fff;border-color:var(--ink)}
+.adm{margin-top:10px;padding-top:8px;border-top:1.5px dashed var(--line);display:grid;gap:6px}
+.adm input{min-height:40px;font-size:15px;padding:8px}
+.adm .row .btn{flex:1;width:auto;margin-top:0}
+.wc{position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:var(--pin);border:2px solid #fff;border-radius:9px;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.wc svg{width:22px;height:20px;display:block}
+.wc.closed{background:#7d8b99}.wc.gone{background:#333}
+.wc.gone::after{content:"";position:absolute;inset:1px;border-radius:7px;background:linear-gradient(to top right,transparent calc(50% - 1.5px),#ff6b5b calc(50% - 1.5px),#ff6b5b calc(50% + 1.5px),transparent calc(50% + 1.5px))}
+.wc .np{position:absolute;top:-7px;right:-7px;width:14px;height:14px;border-radius:50%;background:var(--no);border:2.5px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.45)}
 .me{width:18px;height:18px;background:#1a73e8;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 6px rgba(26,115,232,.25)}
 .leaflet-popup-content{font:14px/1.5 "Noto Sans KR",sans-serif;margin:12px 14px;min-width:210px}
 .pv{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
@@ -86,17 +100,23 @@ textarea{min-height:64px}
 </section>
 
 <dialog id="dlg">
-  <h3>새 화장실 등록</h3>
+  <h3 id="dlgTitle">새 화장실 등록</h3>
   <form id="f">
-    <div class="row">
+    <div class="row" id="locRow">
       <button class="btn s" type="button" id="useMe">지금 내 위치로</button>
       <button class="btn s" type="button" id="pickAgain">지도에서 찍기</button>
     </div>
     <div class="meta" id="coord">위치: 선택 안 됨</div>
     <label>이름 / 위치 설명 *<input id="name" maxlength="60" placeholder="예: OO교 아래 왼쪽 화장실"></label>
     <label>개방 시간<input id="hours" maxlength="30" placeholder="예: 24시간 / 06:00-22:00"></label>
-    <label>메모<textarea id="memo" maxlength="120" placeholder="휴지 있음, 계단 아래 등"></textarea></label>
-    <label>닉네임<input id="who" maxlength="20" placeholder="선택"></label>
+    <label>메모<textarea id="memo" maxlength="120" placeholder="계단 아래, 입구가 뒤쪽 등"></textarea></label>
+    <fieldset class="opt"><legend>휴지</legend>
+      <label class="rc"><input type="radio" name="paper" value="yes">🧻 휴지 있음</label>
+      <label class="rc"><input type="radio" name="paper" value="no">휴지 없음</label>
+      <label class="rc"><input type="radio" name="paper" value="" checked>모름</label>
+    </fieldset>
+    <label class="rc" style="justify-self:start"><input type="checkbox" id="winter">❄️ 동절기 주의 (겨울철 폐쇄·동파)</label>
+    <label id="whoLabel">닉네임<input id="who" maxlength="20" placeholder="선택"></label>
     <div class="msg" id="msg" aria-live="polite"></div>
     <div class="row"><button class="btn p" type="submit" id="save">등록하기</button><button class="btn s" type="button" id="close">닫기</button></div>
   </form>
@@ -114,6 +134,9 @@ const AREA = [[36.470,127.285],[36.522,127.345]]; // 처음 보여줄 범위
 /* ================ */
 
 const DEMO = !SCRIPT_URL;
+const NEAR_M = 40; // 이 거리(m) 안에 이미 등록된 화장실이 있으면 확인 (서버도 같은 값)
+const ADMIN = new URLSearchParams(location.search).get("admin") === "1"; // ?admin=1 로 열 때만 관리자 버튼 표시
+let adminKey = ""; try{ adminKey = sessionStorage.getItem("wc-admin") || ""; }catch(_){}
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let toilets = [], filter = "all", me = null, meMarker = null, picking = false, pickMarker = null, picked = null, openId = null;
@@ -170,7 +193,7 @@ async function api(body){
   const r = body ? await fetch(SCRIPT_URL, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body:JSON.stringify(body)})
                  : await fetch(SCRIPT_URL+"?device="+encodeURIComponent(device));
   const j = await r.json();
-  if(!j.ok) throw new Error(j.error || "저장에 실패했어요");
+  if(!j.ok){ const e = new Error(j.error || "저장에 실패했어요"); e.data = j; throw e; }
   return j;
 }
 const demoData = [
@@ -179,7 +202,8 @@ const demoData = [
 ];
 function demo(b){
   const t = b && demoData.find(x=>x.id===b.id);
-  if(b && b.action==="add") demoData.push({id:"d"+Date.now(), name:b.name, lat:b.lat, lng:b.lng, hours:b.hours, memo:b.memo, votes:{}, canDelete:true});
+  if(b && b.action==="add") demoData.push({id:"d"+Date.now(), name:b.name, lat:b.lat, lng:b.lng, hours:b.hours, memo:b.memo, paper:b.paper, winter:b.winter, votes:{}, canDelete:true});
+  if(b && b.action==="edit" && t) Object.assign(t, {name:b.name, hours:b.hours, memo:b.memo, paper:b.paper, winter:b.winter});
   if(b && b.action==="vote" && t){ const v = t.votes[b.type] ||= {n:0,last:0}; v.n++; v.last = Date.now(); }
   if(b && b.action==="unvote" && t){ const v = t.votes[b.type]; if(v && v.n) v.n--; }
   if(b && b.action==="delete" && t) demoData.splice(demoData.indexOf(t), 1);
@@ -229,9 +253,15 @@ function openKakao(t){
 }
 
 /* ---- 그리기 ---- */
+// 흰색 화장실 픽토그램 (남/녀)
+const WC_SVG = '<svg viewBox="0 0 24 22" fill="#fff" aria-hidden="true"><circle cx="6.5" cy="3" r="2.3"/><path d="M4 6.4h5a1.3 1.3 0 0 1 1.3 1.3v6h-1.7V21H7.1v-6.5H5.9V21H4.4v-7.3H2.7v-6A1.3 1.3 0 0 1 4 6.4z"/><rect x="11.5" y="1" width="1" height="20" rx=".5"/><circle cx="17.5" cy="3" r="2.3"/><path d="M15.8 6.4h3.4l3.1 8.2h-2.5V21h-1.6v-6.4h-.4V21h-1.6v-6.4h-2.5z"/></svg>';
+function badges(t){
+  return (t.paper==="yes" ? '<span class="bdg ok">🧻 휴지 있음</span>' : t.paper==="no" ? '<span class="bdg no">🧻 휴지 없음</span>' : "")
+       + (t.winter ? '<span class="bdg w">❄️ 동절기 주의</span>' : "");
+}
 function popup(t){
-  const v = V(t);
-  return `<b>${esc(t.name)}</b><br>${state(t).html}
+  const v = V(t), bd = badges(t);
+  return `<b>${esc(t.name)}</b><br>${state(t).html}${bd?`<div>${bd}</div>`:""}
     <div class="meta">${esc(t.hours||"개방시간 미상")}${t.memo?" · "+esc(t.memo):""}</div>
     ${me?`<div style="color:var(--blue);font-weight:700">내 위치에서 ${fmt(dist(me,t))}</div>`:""}
     <div class="pv">
@@ -241,16 +271,27 @@ function popup(t){
     </div>
     <div class="meta" style="margin-top:4px">${v.open.last?"마지막 열림 확인 "+ago(v.open.last):"아직 열림 확인 없음"}</div>
     <a class="btn b" href="${esc(kakao(t))}" target="_blank" rel="noopener" data-kakao="${esc(t.id)}">카카오맵 길찾기</a>
-    ${t.canDelete?`<button class="btn d" data-del="${esc(t.id)}">내가 등록한 화장실 삭제</button>`:""}`;
+    ${t.canDelete?`<button class="btn d" data-del="${esc(t.id)}">내가 등록한 화장실 삭제</button>`:""}
+    ${ADMIN?`<div class="adm"><b>관리자</b><input type="password" class="akey" placeholder="관리자 키" autocomplete="off" aria-label="관리자 키" value="${esc(adminKey)}">
+      <div class="row"><button class="btn s" data-aedit>수정</button><button class="btn d" data-adel>삭제</button></div></div>`:""}`;
 }
 function drawMarkers(){
   Object.values(markers).forEach(m => m.remove());
   for(const k in markers) delete markers[k];
   toilets.forEach(t => {
     const s = state(t).k;
-    const icon = L.divIcon({className:"", html:`<div class="wc ${s==="gone"?"gone":s==="closed"?"closed":""}">WC</div>`, iconSize:[32,28], iconAnchor:[16,14]});
-    const m = L.marker([t.lat,t.lng], {icon, title:t.name}).addTo(map).bindPopup(() => popup(t));
-    m.on("popupopen", e => { openId = t.id; const el = e.popup.getElement(); el.querySelectorAll("[data-vote]").forEach(b => b.addEventListener("click", () => vote(b))); el.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => removeToilet(b))); el.querySelectorAll("[data-kakao]").forEach(a => a.addEventListener("click", ev => { ev.preventDefault(); openKakao(t); })); }); m.on("popupclose", () => { if(openId===t.id) openId = null; });
+    const icon = L.divIcon({className:"", html:`<div class="wc ${s==="gone"?"gone":s==="closed"?"closed":""}">${WC_SVG}${t.paper==="no"?'<span class="np"></span>':""}</div>`, iconSize:[36,30], iconAnchor:[18,15]});
+    const m = L.marker([t.lat,t.lng], {icon, title:t.name+(t.paper==="no"?" (휴지 없음)":"")}).addTo(map).bindPopup(() => popup(t));
+    m.on("popupopen", e => {
+      openId = t.id; const el = e.popup.getElement();
+      el.querySelectorAll("[data-vote]").forEach(b => b.addEventListener("click", () => vote(b)));
+      el.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => removeToilet(b)));
+      el.querySelectorAll("[data-kakao]").forEach(a => a.addEventListener("click", ev => { ev.preventDefault(); openKakao(t); }));
+      el.querySelector(".akey")?.addEventListener("input", ev => { adminKey = ev.target.value; try{ sessionStorage.setItem("wc-admin", adminKey); }catch(_){} });
+      el.querySelector("[data-aedit]")?.addEventListener("click", () => openEdit(t));
+      el.querySelector("[data-adel]")?.addEventListener("click", ev => adminRemove(t, ev.currentTarget));
+    });
+    m.on("popupclose", () => { if(openId===t.id) openId = null; });
     markers[t.id] = m;
   });
 }
@@ -263,9 +304,9 @@ function drawList(){
   $("#list").innerHTML = items.length ? items.map((x,k) => `<li class="it ${me&&k===firstOk?"near":""} ${x.s.k==="gone"?"gone":""}" data-id="${esc(x.t.id)}">
       <b>${esc(x.t.name)}</b>${x.d!=null?`<span class="dist">${fmt(x.d)}</span>`:"<span></span>"}
       <span class="meta">${x.s.html} · ${esc(x.t.hours||"개방시간 미상")}</span>
-      <span class="tally meta">${tally(x.t)}</span></li>`).join("")
+      <span class="tally meta">${tally(x.t)}</span>${badges(x.t)?`<span>${badges(x.t)}</span>`:""}</li>`).join("")
     : `<li class="meta">${filter==="open"?"지금 열린 화장실이 없어요.":"아직 등록된 화장실이 없어요. + 등록으로 첫 화장실을 올려주세요!"}</li>`;
-  $("#foot").textContent = (DEMO ? "데모 모드: 예시 데이터이며 저장되지 않아요 · " : "") + "누구나 등록하고 상태를 누를 수 있어요 · 개방시간은 등록된 정보 기준";
+  $("#foot").textContent = (DEMO ? "데모 모드: 예시 데이터이며 저장되지 않아요 · " : "") + "누구나 등록하고 상태를 누를 수 있어요 · 개방시간은 등록된 정보 기준" + (ADMIN ? " · 관리자 모드" : "");
 }
 function render(){
   const keep = openId;
@@ -308,6 +349,28 @@ async function removeToilet(b){
     toast("삭제했어요");
   }catch(err){ toast(err.message || "삭제하지 못했어요"); b.disabled = false; }
 }
+/* ---- 관리자: ?admin=1 + 관리자 키 (서버에서 키 확인) ---- */
+async function adminRemove(t, b){
+  if(!adminKey){ toast("관리자 키를 먼저 입력해 주세요"); return; }
+  if(!confirm(`[관리자] "${t.name}" 을(를) 삭제할까요?\n이 화장실의 열림/닫힘/폐쇄 기록도 함께 지워져요.`)) return;
+  b.disabled = true;
+  try{
+    const j = await api({action:"delete", id:t.id, adminKey});
+    openId = null; map.closePopup();
+    toilets = j.toilets; render();
+    toast("삭제했어요");
+  }catch(err){ toast(err.message || "삭제하지 못했어요"); b.disabled = false; }
+}
+function openEdit(t){
+  if(!adminKey){ toast("관리자 키를 먼저 입력해 주세요"); return; }
+  stopPick(); resetForm(); editId = t.id;
+  $("#dlgTitle").textContent = "화장실 수정 (관리자)";
+  $("#locRow").hidden = $("#coord").hidden = $("#whoLabel").hidden = true;
+  $("#name").value = t.name; $("#hours").value = t.hours || ""; $("#memo").value = t.memo || "";
+  setPaper(t.paper); $("#winter").checked = !!t.winter;
+  $("#save").textContent = "수정하기"; $("#dlg").showModal();
+}
+
 $("#list").addEventListener("click", e => {
   const li = e.target.closest("[data-id]"); if(!li) return;
   const s = snaps(); if(sheet.offsetHeight > s[1]+4) setSheet(s[1]); // 크게 올려둔 상태면 지도가 보이게 중간으로
@@ -352,22 +415,53 @@ map.on("click", e => { if(!picking) return; stopPick(); setPicked({lat:e.latlng.
 $("#useMe").addEventListener("click", async () => {
   try{ const p = await getPos(); setPicked(p); map.setView([p.lat,p.lng], 17); }catch(err){ $("#msg").textContent = err.message; }
 });
+let editId = null; // 관리자 수정 중인 화장실 id (null이면 새 등록)
+const paperVal = () => document.querySelector('input[name="paper"]:checked')?.value || "";
+function setPaper(v){ document.querySelectorAll('input[name="paper"]').forEach(r => r.checked = r.value === (v || "")); }
+function resetForm(){
+  editId = null; $("#dlgTitle").textContent = "새 화장실 등록";
+  $("#locRow").hidden = $("#coord").hidden = $("#whoLabel").hidden = false;
+  ["name","hours","memo"].forEach(id => $("#"+id).value = ""); setPaper(""); $("#winter").checked = false;
+  $("#save").textContent = "등록하기"; $("#msg").textContent = "";
+}
+$("#dlg").addEventListener("close", () => { if(editId) resetForm(); });
 $("#close").addEventListener("click", () => { $("#dlg").close(); if(pickMarker){ pickMarker.remove(); pickMarker = null; } });
+const nearMsg = (name, m) => `근처에 '${name}'이(가) 이미 있어요 (약 ${m}m).\n그래도 새로 등록할까요?`;
 $("#f").addEventListener("submit", async e => {
   e.preventDefault();
-  const v = id => $("#"+id).value.trim();
-  if(!picked){ $("#msg").textContent = "위치를 먼저 골라주세요."; return; }
+  const v = id => $("#"+id).value.trim(), editing = editId;
+  if(!editing && !picked){ $("#msg").textContent = "위치를 먼저 골라주세요."; return; }
   if(!v("name")){ $("#msg").textContent = "이름이나 위치 설명을 적어주세요."; $("#name").focus(); return; }
-  $("#save").disabled = true; $("#save").textContent = "등록 중…";
+  const body = {name:v("name"), hours:v("hours"), memo:v("memo"), paper:paperVal(), winter:$("#winter").checked};
+  // 근처 중복 등록 확인 (서버에서도 한 번 더 확인)
+  let force = false;
+  if(!editing){
+    const near = toilets.map(t => ({t, d:dist(picked,t)})).filter(x => x.d <= NEAR_M).sort((a,b) => a.d-b.d)[0];
+    if(near){
+      if(!confirm(nearMsg(near.t.name, Math.round(near.d)))){ $("#msg").textContent = "이미 있는 화장실이면 등록하지 않아도 돼요."; return; }
+      force = true;
+    }
+  }
+  $("#save").disabled = true; $("#save").textContent = editing ? "수정 중…" : "등록 중…";
   try{
-    const j = await api({action:"add", device, name:v("name"), lat:+picked.lat.toFixed(6), lng:+picked.lng.toFixed(6), hours:v("hours"), memo:v("memo"), who:v("who")});
+    let j;
+    if(editing) j = await api({action:"edit", id:editing, adminKey, ...body});
+    else{
+      const add = f => api({action:"add", device, force:f, lat:+picked.lat.toFixed(6), lng:+picked.lng.toFixed(6), who:v("who"), ...body});
+      try{ j = await add(force); }
+      catch(err){
+        const d = err.data?.duplicate; if(!d || force) throw err;
+        if(!confirm(nearMsg(d.name, d.dist))) throw new Error("이미 있는 화장실이면 등록하지 않아도 돼요.");
+        j = await add(true);
+      }
+    }
     toilets = j.toilets; render();
     $("#dlg").close(); if(pickMarker){ pickMarker.remove(); pickMarker = null; }
-    ["name","hours","memo"].forEach(id => $("#"+id).value = ""); picked = null; $("#coord").textContent = "위치: 선택 안 됨";
-    toast("등록됐어요! 지도에 바로 표시돼요.");
-  }catch(err){ $("#msg").textContent = err.message || "등록에 실패했어요."; }
-  $("#save").disabled = false; $("#save").textContent = "등록하기";
-  try{ localStorage.setItem("wc-who", v("who")); }catch(_){}
+    resetForm(); picked = null; $("#coord").textContent = "위치: 선택 안 됨";
+    toast(editing ? "수정했어요" : "등록됐어요! 지도에 바로 표시돼요.");
+  }catch(err){ $("#msg").textContent = err.message || (editing ? "수정하지 못했어요." : "등록에 실패했어요."); }
+  $("#save").disabled = false; $("#save").textContent = editId ? "수정하기" : "등록하기";
+  if(!editing) try{ localStorage.setItem("wc-who", v("who")); }catch(_){}
 });
 try{ const w = localStorage.getItem("wc-who"); if(w) $("#who").value = w; }catch(_){}
 
