@@ -211,7 +211,22 @@ function tally(t){ const v = V(t);
 function dist(a,b){ const R=6371e3, r=x=>x*Math.PI/180, dl=r(b.lat-a.lat), dn=r(b.lng-a.lng);
   const x=Math.sin(dl/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dn/2)**2; return 2*R*Math.asin(Math.sqrt(x)); }
 const fmt = m => m<1000 ? Math.round(m)+"m" : (m/1000).toFixed(1)+"km";
-const kakao = t => "https://map.kakao.com/link/to/"+encodeURIComponent(t.name.replace(/^예시\)\s*/,""))+","+t.lat+","+t.lng;
+/* 카카오맵 길찾기: 이름이 아니라 좌표로 찾게 함
+   - 웹 링크: link/to/이름,위도,경도 — 이름에 쉼표·슬래시가 있으면 좌표가 밀려 이름 검색이 되므로 빼고 짧게
+   - 휴대폰: 카카오맵 앱에 좌표만 넘김(도착지 ep, 도보). 앱이 없으면 웹 링크로 */
+const kakaoLabel = t => (t.name.replace(/^예시\)\s*/,"").replace(/[,\/\\?#%&]+/g," ").replace(/\s+/g," ").trim().slice(0,30)) || "화장실";
+const kakao = t => "https://map.kakao.com/link/to/"+encodeURIComponent(kakaoLabel(t))+","+(+t.lat)+","+(+t.lng);
+function openKakao(t){
+  const web = kakao(t), q = "route?ep="+(+t.lat)+","+(+t.lng)+"&by=FOOT", ua = navigator.userAgent;
+  if(/Android/i.test(ua)){ location.href = "intent://"+q+"#Intent;scheme=kakaomap;package=net.daum.android.map;S.browser_fallback_url="+encodeURIComponent(web)+";end"; return; }
+  if(/iPhone|iPad|iPod/i.test(ua)){
+    const fb = setTimeout(() => { if(document.visibilityState === "visible") location.href = web; }, 1500);
+    const stop = () => { if(document.visibilityState === "hidden") clearTimeout(fb); };
+    document.addEventListener("visibilitychange", stop, {once:true}); addEventListener("pagehide", () => clearTimeout(fb), {once:true});
+    location.href = "kakaomap://"+q; return;
+  }
+  open(web, "_blank", "noopener");
+}
 
 /* ---- 그리기 ---- */
 function popup(t){
@@ -225,7 +240,7 @@ function popup(t){
       <button data-vote="gone" data-id="${esc(t.id)}"><b>⛔ ${v.gone.n}</b>폐쇄</button>
     </div>
     <div class="meta" style="margin-top:4px">${v.open.last?"마지막 열림 확인 "+ago(v.open.last):"아직 열림 확인 없음"}</div>
-    <a class="btn b" href="${kakao(t)}" target="_blank" rel="noopener">카카오맵 길찾기</a>
+    <a class="btn b" href="${esc(kakao(t))}" target="_blank" rel="noopener" data-kakao="${esc(t.id)}">카카오맵 길찾기</a>
     ${t.canDelete?`<button class="btn d" data-del="${esc(t.id)}">내가 등록한 화장실 삭제</button>`:""}`;
 }
 function drawMarkers(){
@@ -235,7 +250,7 @@ function drawMarkers(){
     const s = state(t).k;
     const icon = L.divIcon({className:"", html:`<div class="wc ${s==="gone"?"gone":s==="closed"?"closed":""}">WC</div>`, iconSize:[32,28], iconAnchor:[16,14]});
     const m = L.marker([t.lat,t.lng], {icon, title:t.name}).addTo(map).bindPopup(() => popup(t));
-    m.on("popupopen", e => { openId = t.id; const el = e.popup.getElement(); el.querySelectorAll("[data-vote]").forEach(b => b.addEventListener("click", () => vote(b))); el.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => removeToilet(b))); }); m.on("popupclose", () => { if(openId===t.id) openId = null; });
+    m.on("popupopen", e => { openId = t.id; const el = e.popup.getElement(); el.querySelectorAll("[data-vote]").forEach(b => b.addEventListener("click", () => vote(b))); el.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => removeToilet(b))); el.querySelectorAll("[data-kakao]").forEach(a => a.addEventListener("click", ev => { ev.preventDefault(); openKakao(t); })); }); m.on("popupclose", () => { if(openId===t.id) openId = null; });
     markers[t.id] = m;
   });
 }
