@@ -3,7 +3,7 @@
  * 사용법: 구글 시트 > 확장 프로그램 > Apps Script 에 이 코드 전체를 붙여넣고
  *        배포 > 새 배포 > 웹 앱 (실행: 나 / 액세스: 모든 사용자)
  *        (코드를 고친 뒤에는 배포 관리 > 수정 > 버전: 새 버전 > 배포)
- * 시트에 "toilets", "votes" 탭이 자동으로 생깁니다.
+ * 시트에 "toilets", "votes", "notes"(한마디·건의 게시판) 탭이 자동으로 생깁니다.
  * 장난 제보는 시트에서 해당 행을 지우면 지도에서도 사라집니다.
  *
  * 열은 1행의 제목(id, name, ...)으로 찾습니다. 열 순서를 바꾸거나 열을 더 붙여도 되고,
@@ -19,11 +19,15 @@
 const AREA = { minLat: 36.42, maxLat: 36.58, minLng: 127.22, maxLng: 127.42 };
 const T_HEAD = ['id', 'name', 'lat', 'lng', 'hours', 'memo', 'who', 'createdAt', 'device', 'paper', 'winter'];
 const V_HEAD = ['toiletId', 'type', 'device', 'who', 'at'];
+const N_HEAD = ['id', 'toiletId', 'text', 'who', 'device', 'createdAt']; // toiletId가 빈칸이면 건의 게시판 글
 const VOTE_TYPES = ['open', 'closed', 'gone']; // 열림 확인, 닫힘, 폐쇄
 const DUP_MS = 60 * 60 * 1000;      // 같은 폰이 같은 버튼을 1시간 안에 또 누르면 무시, 1시간 안에는 취소 가능
 const DEL_MS = 24 * 60 * 60 * 1000; // 등록한 폰에서 24시간 안에만 삭제 가능
 const NEAR_M = 40;                  // 이 거리(m) 안에 이미 등록된 화장실이 있으면 중복 확인
 const PAPER = ['yes', 'no', ''];    // 휴지 있음 / 없음 / 모름
+const NOTE_MAX = 200;               // 한마디 글자 수
+const NOTE_RATE = 10;               // 한 기기가 1시간에 남길 수 있는 글 수
+const NOTE_LIST = 300;              // 화면에 내려보낼 최근 글 수
 const ADMIN_FAIL_MAX = 10;          // 관리자 키를 10분 동안 10번 틀리면 잠시 잠금
 
 function doGet(e) {
@@ -43,6 +47,8 @@ function doPost(e) {
     if (b.action === 'unvote') return json_(unvote_(b, device));
     if (b.action === 'delete') return json_(remove_(b, device));
     if (b.action === 'edit') return json_(edit_(b));
+    if (b.action === 'note') return json_(note_(b, device));
+    if (b.action === 'unnote') return json_(unnote_(b, device));
     return json_({ ok: false, error: '알 수 없는 요청' });
   } finally {
     lock.releaseLock();
@@ -133,9 +139,47 @@ function remove_(b, device) {
   T.sh.deleteRow(x.n);
   const V = table_('votes', V_HEAD, true);
   delRows_(V.sh, V.rows.filter(r => str_(V.get(r, 'toiletId')) === id).map(r => r.n));
+  const N = table_('notes', N_HEAD, true);
+  delRows_(N.sh, N.rows.filter(r => str_(N.get(r, 'toiletId')) === id).map(r => r.n));
   const out = list_(device, true);
   out.removed = id;
   return out;
+}
+
+// 한마디/건의 남기기. toiletId가 있으면 그 화장실 한마디, 없으면 건의 게시판
+function note_(b, device) {
+  const text = clean_(b.text, NOTE_MAX), tid = clean_(b.toiletId, 20);
+  if (!text) return { ok: false, error: '내용을 적어주세요' };
+  if (!device) return { ok: false, error: '기기 정보가 없어 남길 수 없어요' };
+  if (tid) {
+    const T = table_('toilets', T_HEAD, true);
+    if (!T.rows.some(x => str_(T.get(x, 'id')) === tid)) return { ok: false, error: '없는 화장실이에요' };
+  }
+  const N = table_('notes', N_HEAD, true), now = Date.now();
+  const recent = N.rows.filter(x => unq_(N.get(x, 'device')) === device && now - ms_(N.get(x, 'createdAt')) < DUP_MS);
+  if (recent.length >= NOTE_RATE) return { ok: false, error: '1시간에 ' + NOTE_RATE + '개까지 남길 수 있어요. 잠시 후 다시 남겨주세요' };
+  if (recent.some(x => str_(N.get(x, 'toiletId')) === tid && unq_(N.get(x, 'text')) === text)) return { ok: false, error: '같은 내용을 이미 남겼어요' };
+  N.append({
+    id: 'n' + Utilities.getUuid().replace(/-/g, '').slice(0, 7), toiletId: tid,
+    text: safe_(text), who: safe_(clean_(b.who, 20)), device: safe_(device), createdAt: new Date(now)
+  });
+  return list_(device, true);
+}
+
+// 한마디 삭제: 쓴 기기에서 24시간 안, 또는 관리자 키
+function unnote_(b, device) {
+  const id = clean_(b.id, 20);
+  const admin = b.adminKey ? admin_(b.adminKey) : null;
+  if (admin && !admin.ok) return admin;
+  const N = table_('notes', N_HEAD, true);
+  const x = N.rows.find(r => str_(N.get(r, 'id')) === id);
+  if (!x) return { ok: false, error: '이미 지워진 글이에요' };
+  if (!admin) {
+    if (!device || unq_(N.get(x, 'device')) !== device) return { ok: false, error: '내가 쓴 글만 지울 수 있어요' };
+    if (!(Date.now() - ms_(N.get(x, 'createdAt')) < DEL_MS)) return { ok: false, error: '쓴 지 24시간이 지나서 지울 수 없어요' };
+  }
+  N.sh.deleteRow(x.n);
+  return list_(device, true);
 }
 
 // 관리자 수정: 이름·개방시간·메모·휴지·동절기 주의 (위치는 그대로)
@@ -196,7 +240,19 @@ function list_(device, fix) {
         canDelete: !!device && unq_(T.get(x, 'device')) === device && now - ms_(created) < DEL_MS
       };
     });
-  return { ok: true, toilets: toilets, now: now };
+  const N = table_('notes', N_HEAD, fix);
+  const notes = N.rows
+    .filter(x => str_(N.get(x, 'id')) !== '' && str_(N.get(x, 'text')) !== '')
+    .map(x => {
+      const at = N.get(x, 'createdAt');
+      return {
+        id: str_(N.get(x, 'id')), toiletId: str_(N.get(x, 'toiletId')), text: String(N.get(x, 'text')),
+        who: String(N.get(x, 'who')), at: ms_(at) || 0,
+        mine: !!device && unq_(N.get(x, 'device')) === device && now - ms_(at) < DEL_MS
+      };
+    })
+    .sort((a, c) => c.at - a.at).slice(0, NOTE_LIST);
+  return { ok: true, toilets: toilets, notes: notes, now: now };
 }
 
 /**

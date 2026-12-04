@@ -59,6 +59,12 @@ textarea{min-height:64px}
 .rc{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--line);border-radius:99px;padding:6px 12px;min-height:40px;font-weight:700;font-size:14px;cursor:pointer}
 .rc input{width:auto;min-height:0;margin:0;accent-color:var(--ink)}
 .rc:has(input:checked){background:var(--ink);color:#fff;border-color:var(--ink)}
+.nts{margin-top:10px;padding-top:8px;border-top:1.5px solid var(--line)}
+.nt{font-size:13px;margin-top:4px;word-break:break-all}
+.nlist{gap:6px;margin:0 0 12px;max-height:38dvh;overflow-y:auto}
+.nlist li{background:var(--card);border-radius:10px;padding:8px 10px;font-size:14px;word-break:break-all}
+.nlist .meta{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:2px}
+.nlist .x{border:0;background:none;color:var(--no);font:700 13px "Noto Sans KR",sans-serif;cursor:pointer;min-height:32px;padding:0 4px}
 .adm{margin-top:10px;padding-top:8px;border-top:1.5px dashed var(--line);display:grid;gap:6px}
 .adm input{min-height:40px;font-size:15px;padding:8px}
 .adm .row .btn{flex:1;width:auto;margin-top:0}
@@ -93,7 +99,7 @@ textarea{min-height:64px}
   <button class="grab" id="grab" type="button" aria-label="목록 올리기·내리기" aria-expanded="true"><span></span></button>
   <div class="sbody">
   <h2><span id="listTitle">화장실 목록</span>
-    <span class="row"><button class="chip" data-f="all" aria-pressed="true">전체</button><button class="chip" data-f="open" aria-pressed="false">지금 열린 곳</button></span>
+    <span class="row"><button class="chip" data-f="all" aria-pressed="true">전체</button><button class="chip" data-f="open" aria-pressed="false">지금 열린 곳</button><button class="chip" id="board" type="button">💬 건의</button></span>
   </h2>
   <ul id="list"><li class="meta">불러오는 중…</li></ul>
   <p class="note" id="foot"></p>
@@ -122,6 +128,16 @@ textarea{min-height:64px}
     <div class="row"><button class="btn p" type="submit" id="save">등록하기</button><button class="btn s" type="button" id="close">닫기</button></div>
   </form>
 </dialog>
+<dialog id="nd">
+  <h3 id="ndTitle">한마디</h3>
+  <ul class="nlist" id="ndList"></ul>
+  <form id="nf">
+    <label>내용<textarea id="ntext" maxlength="200"></textarea></label>
+    <label>닉네임<input id="nwho" maxlength="20" placeholder="선택"></label>
+    <div class="msg" id="nmsg" aria-live="polite"></div>
+    <div class="row"><button class="btn p" type="submit" id="nsave">남기기</button><button class="btn s" type="button" id="nclose">닫기</button></div>
+  </form>
+</dialog>
 <div class="toast" id="toast" role="status"></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -140,7 +156,7 @@ const ADMIN = new URLSearchParams(location.search).get("admin") === "1"; // ?adm
 let adminKey = ""; try{ adminKey = sessionStorage.getItem("wc-admin") || ""; }catch(_){}
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let toilets = [], filter = "all", me = null, meMarker = null, picking = false, pickMarker = null, picked = null, openId = null;
+let toilets = [], notes = [], noteFor = null, filter = "all", me = null, meMarker = null, picking = false, pickMarker = null, picked = null, openId = null;
 const markers = {};
 let device;
 try{ device = localStorage.getItem("wc-dev") || (Math.random().toString(36).slice(2)+Date.now().toString(36)); localStorage.setItem("wc-dev", device); }
@@ -177,8 +193,8 @@ function endDrag(){ if(!drag) return; sheet.classList.remove("drag");
 grab.addEventListener("pointerup", endDrag); grab.addEventListener("pointercancel", endDrag);
 grab.addEventListener("click", () => { if(dragged){ dragged = false; return; } // 탭/엔터: 접혀 있으면 중간, 아니면 접기
   const s = snaps(); setSheet(sheet.offsetHeight > s[0]+4 ? s[0] : s[1]); });
-sheet.addEventListener("transitionend", e => { if(e.propertyName === "height") map.invalidateSize(); });
-addEventListener("resize", () => { if(sheet.style.height) setSheet(sheet.offsetHeight); map.invalidateSize(); });
+sheet.addEventListener("transitionend", e => { if(e.propertyName === "height"){ map.invalidateSize(); syncPopupMax(); } });
+addEventListener("resize", () => { if(sheet.style.height) setSheet(sheet.offsetHeight); map.invalidateSize(); syncPopupMax(); });
 
 // act: {label, run} 을 주면 토스트 안에 버튼(예: 취소)을 함께 보여줌
 function toast(t, act){
@@ -201,6 +217,7 @@ const demoData = [
   {id:"d1", name:"예시) 소담동 쪽 하천변 화장실", lat:36.4830, lng:127.3040, hours:"24시간", memo:"예시 위치 (실제 아님)", votes:{open:{n:4,last:Date.now()-5*3600e3},closed:{n:1,last:Date.now()-26*3600e3}}},
   {id:"d2", name:"예시) 반곡동 쪽 공원 화장실", lat:36.4975, lng:127.3140, hours:"06:00-22:00", memo:"예시 위치 (실제 아님)", votes:{closed:{n:3,last:Date.now()-2*3600e3}}}
 ];
+const demoNotes = [{id:"n1", toiletId:"d1", text:"예시) 휴지 넉넉하고 깨끗해요", who:"러너", at:Date.now()-3*3600e3}];
 function demo(b){
   const t = b && demoData.find(x=>x.id===b.id);
   if(b && b.action==="add") demoData.push({id:"d"+Date.now(), name:b.name, lat:b.lat, lng:b.lng, hours:b.hours, memo:b.memo, paper:b.paper, winter:b.winter, votes:{}, canDelete:true});
@@ -208,7 +225,9 @@ function demo(b){
   if(b && b.action==="vote" && t){ const v = t.votes[b.type] ||= {n:0,last:0}; v.n++; v.last = Date.now(); }
   if(b && b.action==="unvote" && t){ const v = t.votes[b.type]; if(v && v.n) v.n--; }
   if(b && b.action==="delete" && t) demoData.splice(demoData.indexOf(t), 1);
-  return Promise.resolve({ok:true, toilets:JSON.parse(JSON.stringify(demoData))});
+  if(b && b.action==="note") demoNotes.unshift({id:"n"+Date.now(), toiletId:b.toiletId, text:b.text, who:b.who, at:Date.now(), mine:true});
+  if(b && b.action==="unnote"){ const i = demoNotes.findIndex(n => n.id===b.id); if(i>=0) demoNotes.splice(i,1); }
+  return Promise.resolve({ok:true, toilets:JSON.parse(JSON.stringify(demoData)), notes:JSON.parse(JSON.stringify(demoNotes))});
 }
 
 /* ---- 상태 계산 ---- */
@@ -231,8 +250,8 @@ function state(t){
   return {k:"unknown", html:'<span class="meta">시간 정보 없음</span>'};
 }
 function ago(ms){ const m = Math.round((Date.now()-ms)/60000); return m<1?"방금":m<60?m+"분 전":m<1440?Math.round(m/60)+"시간 전":Math.round(m/1440)+"일 전"; }
-function tally(t){ const v = V(t);
-  return `<span>👍 열림 ${v.open.n}</span><span>🔒 닫힘 ${v.closed.n}</span><span>⛔ 폐쇄 ${v.gone.n}</span>`; }
+function tally(t){ const v = V(t), n = notes.filter(x => x.toiletId === t.id).length;
+  return `<span>👍 열림 ${v.open.n}</span><span>🔒 닫힘 ${v.closed.n}</span><span>⛔ 폐쇄 ${v.gone.n}</span>${n?`<span>💬 ${n}</span>`:""}`; }
 function dist(a,b){ const R=6371e3, r=x=>x*Math.PI/180, dl=r(b.lat-a.lat), dn=r(b.lng-a.lng);
   const x=Math.sin(dl/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dn/2)**2; return 2*R*Math.asin(Math.sqrt(x)); }
 const fmt = m => m<1000 ? Math.round(m)+"m" : (m/1000).toFixed(1)+"km";
@@ -260,6 +279,12 @@ function badges(t){
   return (t.paper==="yes" ? '<span class="bdg ok">🧻 휴지 있음</span>' : t.paper==="no" ? '<span class="bdg no">🧻 휴지 없음</span>' : "")
        + (t.winter ? '<span class="bdg w">❄️ 동절기 주의</span>' : "");
 }
+function noteBox(t){
+  const ns = notes.filter(n => n.toiletId === t.id);
+  return `<div class="nts"><b>💬 한마디 ${ns.length}</b>
+    ${ns.slice(0,2).map(n => `<div class="nt">${esc(n.text)} <span class="meta">${esc(n.who||"익명")} · ${ago(n.at)}</span></div>`).join("")}
+    <button class="btn s" data-notes>${ns.length ? "한마디 전체 보기 · 남기기" : "이 화장실 한마디 남기기"}</button></div>`;
+}
 function popup(t){
   const v = V(t), bd = badges(t);
   return `<b>${esc(t.name)}</b><br>${state(t).html}${bd?`<div>${bd}</div>`:""}
@@ -272,22 +297,27 @@ function popup(t){
     </div>
     <div class="meta" style="margin-top:4px">${v.open.last?"마지막 열림 확인 "+ago(v.open.last):"아직 열림 확인 없음"}</div>
     <a class="btn b" href="${esc(kakao(t))}" target="_blank" rel="noopener" data-kakao="${esc(t.id)}">카카오맵 길찾기</a>
+    ${noteBox(t)}
     ${t.canDelete?`<button class="btn d" data-del="${esc(t.id)}">내가 등록한 화장실 삭제</button>`:""}
     ${ADMIN?`<div class="adm"><b>관리자</b><input type="password" class="akey" placeholder="관리자 키" autocomplete="off" aria-label="관리자 키" value="${esc(adminKey)}">
       <div class="row"><button class="btn s" data-aedit>수정</button><button class="btn d" data-adel>삭제</button></div></div>`:""}`;
 }
+// 팝업이 지도 영역보다 길면 안에서 스크롤 (이름이 화면 밖으로 잘리지 않게)
+function popupMax(){ return Math.max(160, map.getSize().y - 70); }
+function syncPopupMax(){ const mh = popupMax(); Object.values(markers).forEach(m => { const pp = m.getPopup(); if(pp) pp.options.maxHeight = mh; }); }
 function drawMarkers(){
   Object.values(markers).forEach(m => m.remove());
   for(const k in markers) delete markers[k];
   toilets.forEach(t => {
     const s = state(t).k;
     const icon = L.divIcon({className:"wcbox", html:`<div class="wc ${s==="gone"?"gone":s==="closed"?"closed":""}">${WC_SVG}${t.paper==="no"?'<span class="np"></span>':""}</div>`, iconSize:[34,30], iconAnchor:[17,15]});
-    const m = L.marker([t.lat,t.lng], {icon, title:t.name+(t.paper==="no"?" (휴지 없음)":"")}).addTo(map).bindPopup(() => popup(t));
+    const m = L.marker([t.lat,t.lng], {icon, title:t.name+(t.paper==="no"?" (휴지 없음)":"")}).addTo(map).bindPopup(() => popup(t), {maxHeight:popupMax()});
     m.on("popupopen", e => {
       openId = t.id; const el = e.popup.getElement();
       el.querySelectorAll("[data-vote]").forEach(b => b.addEventListener("click", () => vote(b)));
       el.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => removeToilet(b)));
       el.querySelectorAll("[data-kakao]").forEach(a => a.addEventListener("click", ev => { ev.preventDefault(); openKakao(t); }));
+      el.querySelector("[data-notes]")?.addEventListener("click", () => openNotes(t.id));
       el.querySelector(".akey")?.addEventListener("input", ev => { adminKey = ev.target.value; try{ sessionStorage.setItem("wc-admin", adminKey); }catch(_){} });
       el.querySelector("[data-aedit]")?.addEventListener("click", () => openEdit(t));
       el.querySelector("[data-adel]")?.addEventListener("click", ev => adminRemove(t, ev.currentTarget));
@@ -309,13 +339,14 @@ function drawList(){
     : `<li class="meta">${filter==="open"?"지금 열린 화장실이 없어요.":"아직 등록된 화장실이 없어요. + 등록으로 첫 화장실을 올려주세요!"}</li>`;
   $("#foot").textContent = (DEMO ? "데모 모드: 예시 데이터이며 저장되지 않아요 · " : "") + "누구나 등록하고 상태를 누를 수 있어요 · 개방시간은 등록된 정보 기준" + (ADMIN ? " · 관리자 모드" : "");
 }
+function apply(j){ toilets = j.toilets || []; notes = j.notes || []; render(); drawNotes(); }
 function render(){
   const keep = openId;
   drawMarkers(); drawList();
   if(keep && markers[keep]) markers[keep].openPopup();
 }
 async function load(){
-  try{ const j = await api(); toilets = j.toilets; render(); }
+  try{ const j = await api(); apply(j); }
   catch(e){ if(!toilets.length) $("#list").innerHTML = '<li class="meta">목록을 불러오지 못했어요. 잠시 후 다시 열어주세요.</li>'; }
 }
 
@@ -325,7 +356,7 @@ async function vote(b){
   b.closest(".pv").querySelectorAll("button").forEach(x => x.disabled = true);
   try{
     const j = await api({action:"vote", id, type, device, who:$("#who").value.trim()});
-    toilets = j.toilets; render();
+    apply(j);
     // 잘못 눌렀으면 바로 취소 (서버에서 같은 기기·1시간 안인지 다시 확인)
     toast(j.dup ? "1시간 안에 이미 누르셨어요" : "반영됐어요. 고마워요!", {label:"취소", run:() => unvote(id, type)});
   }catch(err){ toast(err.message || "전송 실패"); b.closest(".pv")?.querySelectorAll("button").forEach(x => x.disabled = false); }
@@ -333,7 +364,7 @@ async function vote(b){
 async function unvote(id, type){
   try{
     const j = await api({action:"unvote", id, type, device});
-    toilets = j.toilets; render();
+    apply(j);
     toast("방금 누른 기록을 취소했어요");
   }catch(err){ toast(err.message || "취소하지 못했어요"); }
 }
@@ -346,10 +377,51 @@ async function removeToilet(b){
   try{
     const j = await api({action:"delete", id:t.id, device});
     openId = null; map.closePopup();
-    toilets = j.toilets; render();
+    apply(j);
     toast("삭제했어요");
   }catch(err){ toast(err.message || "삭제하지 못했어요"); b.disabled = false; }
 }
+/* ---- 한마디(화장실별) · 건의 게시판(toiletId 없음) ---- */
+function openNotes(id){
+  noteFor = id || "";
+  const t = toilets.find(x => x.id === noteFor);
+  $("#ndTitle").textContent = t ? "💬 " + t.name : "💬 건의·의견 게시판";
+  $("#ntext").placeholder = t ? "예: 휴지 없음, 물이 잘 안 내려가요, 깨끗해요" : "예: OO에 화장실 추가해 주세요, 지도 개선 의견";
+  $("#nwho").value = $("#who").value; $("#nmsg").textContent = "";
+  drawNotes(); if(!$("#nd").open) $("#nd").showModal();
+}
+function drawNotes(){
+  if(noteFor === null) return;
+  const ns = notes.filter(n => n.toiletId === noteFor);
+  $("#ndList").innerHTML = ns.length ? ns.map(n => `<li>${esc(n.text)}
+      <div class="meta"><span>${esc(n.who||"익명")} · ${ago(n.at)}</span>${n.mine||ADMIN?`<button class="x" type="button" data-nid="${esc(n.id)}">삭제</button>`:""}</div></li>`).join("")
+    : `<li class="meta">아직 글이 없어요. 첫 글을 남겨주세요!</li>`;
+}
+$("#board").addEventListener("click", () => openNotes(""));
+$("#nclose").addEventListener("click", () => $("#nd").close());
+$("#nd").addEventListener("close", () => { noteFor = null; });
+$("#ndList").addEventListener("click", async e => {
+  const b = e.target.closest("[data-nid]"); if(!b) return;
+  const n = notes.find(x => x.id === b.dataset.nid); if(!n) return;
+  if(!n.mine && !adminKey){ $("#nmsg").textContent = "관리자 키를 팝업에서 먼저 입력해 주세요."; return; }
+  if(!confirm("이 글을 삭제할까요?")) return;
+  b.disabled = true;
+  try{ apply(await api(n.mine ? {action:"unnote", id:n.id, device} : {action:"unnote", id:n.id, adminKey})); $("#nmsg").textContent = ""; }
+  catch(err){ $("#nmsg").textContent = err.message || "삭제하지 못했어요."; b.disabled = false; }
+});
+$("#nf").addEventListener("submit", async e => {
+  e.preventDefault();
+  const text = $("#ntext").value.trim(), who = $("#nwho").value.trim();
+  if(!text){ $("#nmsg").textContent = "내용을 적어주세요."; $("#ntext").focus(); return; }
+  $("#nsave").disabled = true; $("#nsave").textContent = "남기는 중…";
+  try{
+    apply(await api({action:"note", toiletId:noteFor, text, who, device}));
+    $("#ntext").value = ""; $("#nmsg").textContent = "";
+    $("#who").value = who; try{ localStorage.setItem("wc-who", who); }catch(_){}
+  }catch(err){ $("#nmsg").textContent = err.message || "남기지 못했어요."; }
+  $("#nsave").disabled = false; $("#nsave").textContent = "남기기";
+});
+
 /* ---- 관리자: ?admin=1 + 관리자 키 (서버에서 키 확인) ---- */
 async function adminRemove(t, b){
   if(!adminKey){ toast("관리자 키를 먼저 입력해 주세요"); return; }
@@ -358,7 +430,7 @@ async function adminRemove(t, b){
   try{
     const j = await api({action:"delete", id:t.id, adminKey});
     openId = null; map.closePopup();
-    toilets = j.toilets; render();
+    apply(j);
     toast("삭제했어요");
   }catch(err){ toast(err.message || "삭제하지 못했어요"); b.disabled = false; }
 }
@@ -375,7 +447,7 @@ function openEdit(t){
 $("#list").addEventListener("click", e => {
   const li = e.target.closest("[data-id]"); if(!li) return;
   const s = snaps(); if(sheet.offsetHeight > s[1]+4) setSheet(s[1]); // 크게 올려둔 상태면 지도가 보이게 중간으로
-  const m = markers[li.dataset.id]; map.setView(m.getLatLng(), 17); m.openPopup();
+  const m = markers[li.dataset.id]; map.setView(m.getLatLng(), 17, {animate:false}); m.openPopup(); // 애니메이션 중에 열면 팝업 위치 맞춤이 어긋남
 });
 document.querySelectorAll("[data-f]").forEach(b => b.addEventListener("click", () => {
   filter = b.dataset.f; document.querySelectorAll("[data-f]").forEach(c => c.setAttribute("aria-pressed", c===b)); drawList();
@@ -456,7 +528,7 @@ $("#f").addEventListener("submit", async e => {
         j = await add(true);
       }
     }
-    toilets = j.toilets; render();
+    apply(j);
     $("#dlg").close(); if(pickMarker){ pickMarker.remove(); pickMarker = null; }
     resetForm(); picked = null; $("#coord").textContent = "위치: 선택 안 됨";
     toast(editing ? "수정했어요" : "등록됐어요! 지도에 바로 표시돼요.");
